@@ -1574,15 +1574,34 @@ plot_ellout = function(evecfile, ellfile) {
   evec = read_table(evecfile, col_names = FALSE, skip = 1) %>%
     transmute(id = X1, pop = X4, x = X2, y = X3)
   dd = read_lines(ellfile)
-  samples = dd %>% str_subset('^sample:') %>% str_squish %>% word(2)
-  num = dd %>% str_subset('^ell') %>% str_squish %>% str_split(' ') %>% do.call(rbind, .) %>%
-    `[`(,-c(1,7)) %>% apply(2,as.numeric)
+  # smartpca's `elloutname` file has a header line, then for each sample in
+  # `elllistname` a `sample:` line, four lines of numbers around a blank line,
+  # and an `ellcoords:` line whose fields 2-6 and 8 are x0, y0, the semi-axes
+  # a and b, the angle (radians) and the confidence level.
+  is_sample = str_detect(dd, '^sample:')
+  is_ell = str_detect(dd, '^ellcoords:')
+  samples = dd[is_sample] %>% str_squish %>% word(2)
+  if(!identical(cumsum(is_sample)[is_ell], seq_along(samples))) {
+    stop("Each 'sample:' line in ellfile must be followed by one 'ellcoords:' line; found ",
+         sum(is_sample), " 'sample:' and ", sum(is_ell), " 'ellcoords:' lines.")
+  }
+  ell = dd[is_ell] %>% str_squish %>% str_split(' ')
+  bad = which(lengths(ell) != 8)
+  if(length(bad) > 0) {
+    stop("Line ", which(is_ell)[bad[1]], " of ellfile has ", lengths(ell)[bad[1]],
+         " fields; 'ellcoords:' lines have 8.")
+  }
+  # An explicit ncol keeps a file with one ellipse as a 1-row matrix and a file
+  # with none as a 0-row matrix.
+  num = matrix(as.numeric(unlist(map(ell, ~.[-c(1, 7)]))), ncol = 6, byrow = TRUE)
   elldat = as_tibble(num, .name_repair = ~c('x0', 'y0', 'a', 'b', 'angle', 'ci')) %>%
     mutate(id = samples, .before = 1)
+  # smartpca stores minus the counter-clockwise angle of the major axis (its
+  # ploteig rotates by -angle), and geom_ellipse rotates counter-clockwise.
   evec %>% left_join(elldat %>% select(-x0, -y0), by = 'id') %>%
     mutate(col = ifelse(is.na(a), pop, id)) %>%
     ggplot() + geom_point(aes(x, y, col = col, shape = pop), size=1) +
-    ggforce::geom_ellipse(aes(x0=x, y0=y, a=a, b=b, angle=angle, fill = col, col = col), linewidth=0.05, alpha = 0.05) +
+    ggforce::geom_ellipse(aes(x0=x, y0=y, a=a, b=b, angle=-angle, fill = col, col = col), linewidth=0.05, alpha = 0.05) +
     theme(panel.background = element_blank(), axis.line = element_line(), legend.title = element_blank()) + xlab('Eigenvector 1') + ylab('Eigenvector 2') + guides(col='none')
 
 }
