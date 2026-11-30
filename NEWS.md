@@ -256,6 +256,14 @@ Note: 18 new functions are exported in this release (see the lists below).
 * `plotly_comparison()` no longer clips a long title on the horizontal axis in
   the interactive plot (its bottom margin was increased) (#0f75732).
 
+* The internal `plot_ellout()`, which plots a smartpca `.evec` file with the
+  confidence ellipses smartpca writes to `elloutname`, no longer fails with
+  "dim(X) must have a positive length" on a file with one ellipse or with none.
+  It also drew every tilted ellipse mirrored, because smartpca stores minus the
+  counter-clockwise angle of the major axis; the angle is now negated. A file
+  whose `sample:` and `ellcoords:` lines do not pair up now raises an error
+  instead of silently giving a sample another sample's ellipse (#176).
+
 * **ggplot2 3.4+ compatibility.** Under ggplot2 4.0, which turned the soft
   deprecation into a warning, `plot_graph(highlight_unidentifiable = TRUE)`
   printed "Using `size` aesthetic for lines was deprecated in ggplot2 3.4.0".
